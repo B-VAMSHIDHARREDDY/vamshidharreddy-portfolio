@@ -167,14 +167,13 @@
   .hero-visual { position: relative; display: flex; flex-direction: column; align-items: center; }
   .hero-visual::before { content: ''; position: absolute; inset: 8% 4% 18%; border-radius: 50%; background: radial-gradient(closest-side, rgba(167, 139, 250, .22), rgba(94, 234, 212, .08) 55%, transparent 75%); filter: blur(10px); z-index: -1; }
   /* Portrait anchor: the WebGL particle portrait is drawn exactly over this box */
-  .portrait { width: min(430px, 36vw); aspect-ratio: 608 / 718; position: relative; touch-action: pan-y; }
-  .portrait-fallback { position: absolute; left: 0; right: 0; top: 0; height: 87%; width: 100%; object-fit: contain; object-position: center bottom; filter: drop-shadow(0 20px 50px rgba(0, 0, 0, .5)); transition: opacity .6s; }
+  .portrait { width: min(430px, 36vw); aspect-ratio: 608 / 624; position: relative; touch-action: pan-y; }
+  .portrait-fallback { width: 100%; height: auto; filter: drop-shadow(0 20px 50px rgba(0, 0, 0, .5)); transition: opacity .6s; }
   .gl-ready .portrait-fallback { opacity: 0; }
-  .portrait-ui { margin-top: 1rem; display: flex; flex-direction: column; align-items: center; gap: .7rem; }
-  .portrait-btns { display: none; gap: .5rem; }
-  .gl-ready .portrait-btns { display: flex; }
-  .chip-btn { font-family: var(--mono); font-size: .74rem; color: var(--ink-2); background: var(--glass-2); border: 1px solid var(--line-2); border-radius: 999px; padding: .45rem .95rem; cursor: pointer; transition: border-color .2s, color .2s; }
-  .chip-btn:hover { border-color: var(--accent); color: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .portrait { animation: portrait-appear 1.2s ease-in-out 2s backwards; }
+    @keyframes portrait-appear { from { opacity: 0; } to { opacity: 1; } }
+  }
 
   .scroll-cue { position: absolute; left: 50%; bottom: 1.6rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .45rem; font-family: var(--mono); font-size: .66rem; letter-spacing: 2px; color: var(--muted); text-decoration: none; }
   .scroll-cue i { width: 22px; height: 34px; border: 1.5px solid var(--line-2); border-radius: 12px; position: relative; }
@@ -502,12 +501,6 @@
     <div class="hero-visual">
       <div class="portrait" id="portrait-anchor">
         <img class="portrait-fallback" src="img/vamshi-portrait.webp" width="608" height="624" alt="Portrait of Vamshidhar Reddy Beecharla">
-      </div>
-      <div class="portrait-ui">
-        <div class="portrait-btns">
-          <button class="chip-btn" id="p-scatter" type="button">Scatter</button>
-          <button class="chip-btn" id="p-mode" type="button">Warm white</button>
-        </div>
       </div>
     </div>
   </div>
@@ -1193,24 +1186,22 @@ scene.add(stars);
 /* ── Particle portrait ── */
 const group = new THREE.Group();
 scene.add(group);
-const SPAN = 1.15;           // local height: photo (1.0) + "VAMSHI" text band
-const PHOTO_TOP = 0.575;
-let pGeo = null, pMat = null, pPoints = null;
+let pGeo = null, pPoints = null;
 let home, pos, vel, count = 0, rows = 1, built = false, mobileBuild = null;
+let introOpacity = 0;
 
-pMat = new THREE.ShaderMaterial({
-  uniforms: { uSize: { value: 2 }, uMono: { value: 0 }, uScatter: { value: 0 }, uAlpha: { value: 1 }, uCamZ: { value: CAMZ } },
+const pMat = new THREE.ShaderMaterial({
+  uniforms: { uSize: { value: 2 }, uScatter: { value: 0 }, uAlpha: { value: 0 }, uCamZ: { value: CAMZ } },
   vertexShader: `
     attribute vec3 aColor; attribute vec3 aRand;
-    uniform float uSize, uMono, uScatter, uAlpha, uCamZ;
+    uniform float uSize, uScatter, uAlpha, uCamZ;
     varying vec3 vC; varying float vA;
     void main() {
       vec3 p = position + aRand * uScatter;
       vec4 mv = modelViewMatrix * vec4(p, 1.0);
       gl_Position = projectionMatrix * mv;
       gl_PointSize = uSize * (uCamZ / -mv.z);
-      float lum = dot(aColor, vec3(0.299, 0.587, 0.114));
-      vC = mix(min(aColor * 1.12 + 0.04, 1.0), vec3(1.0, 0.88, 0.77) * (0.22 + 0.78 * lum), uMono);
+      vC = min(aColor * 1.12 + 0.04, 1.0);
       vA = uAlpha * (1.0 - clamp(uScatter * 0.45, 0.0, 1.0));
     }`,
   fragmentShader: `
@@ -1223,43 +1214,27 @@ pMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, depthTest: false
 });
 
-const img = new Image();
-img.src = 'img/vamshi-portrait.webp';
+const img = anchor.querySelector('img');
 
 function buildPortrait() {
   const mobile = window.innerWidth < 760;
   mobileBuild = mobile;
-  const cols = mobile ? 130 : 200;
+  const cols = mobile ? 210 : 320;
   rows = Math.round(cols * img.naturalHeight / img.naturalWidth);
   const aspect = img.naturalWidth / img.naturalHeight;
   const off = document.createElement('canvas');
   off.width = cols; off.height = rows;
   const ctx = off.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(img, 0, 0, cols, rows);
-  let data = ctx.getImageData(0, 0, cols, rows).data;
+  const data = ctx.getImageData(0, 0, cols, rows).data;
   const P = [], C = [];
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const i = (y * cols + x) * 4;
     if (data[i + 3] < 140) continue;
     const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
     const lum = r * .299 + g * .587 + b * .114;
-    P.push((x / cols - .5) * aspect, PHOTO_TOP - (y / rows), (lum - .5) * .16 + (Math.random() - .5) * .012);
+    P.push(((x + .5) / cols - .5) * aspect, .5 - (y + .5) / rows, (lum - .5) * .055);
     C.push(r, g, b);
-  }
-  // "VAMSHI" signature in particles under the portrait
-  const tw = Math.round(cols * .8), th = Math.round(tw / 6);
-  off.width = tw; off.height = th;
-  ctx.clearRect(0, 0, tw, th);
-  ctx.fillStyle = '#fff';
-  ctx.font = '700 ' + Math.floor(th * .82) + 'px Arial, sans-serif';
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('VAMSHI', tw / 2, th / 2);
-  data = ctx.getImageData(0, 0, tw, th).data;
-  const textW = aspect * .8, textH = textW / 6;
-  for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
-    if (data[(y * tw + x) * 4 + 3] < 150) continue;
-    P.push((x / tw - .5) * textW, -0.465 - (y / th) * textH, 0);
-    C.push(1, .81, .66);
   }
   count = P.length / 3;
   home = new Float32Array(P);
@@ -1271,11 +1246,6 @@ function buildPortrait() {
     rand[i * 3] = Math.sin(ph) * Math.cos(th2) * m;
     rand[i * 3 + 1] = Math.sin(ph) * Math.sin(th2) * m;
     rand[i * 3 + 2] = Math.cos(ph) * m + 1.2;
-    if (!reduce) { // intro: start scattered, spring home
-      pos[i * 3] += (Math.random() - .5) * 2.2;
-      pos[i * 3 + 1] += (Math.random() - .5) * 1.8;
-      pos[i * 3 + 2] += (Math.random() - .5) * 2.5;
-    }
   }
   if (pPoints) { group.remove(pPoints); pGeo.dispose(); }
   pGeo = new THREE.BufferGeometry();
@@ -1305,17 +1275,6 @@ document.addEventListener('mouseleave', () => { pointerIn = false; });
 window.addEventListener('touchstart', e => { const t = e.touches[0]; if (t) setPointer(t.clientX, t.clientY); }, { passive: true });
 window.addEventListener('touchmove', e => { const t = e.touches[0]; if (t) setPointer(t.clientX, t.clientY); }, { passive: true });
 window.addEventListener('touchend', () => { pointerIn = false; settle = 0; }, { passive: true });
-
-document.getElementById('p-scatter').addEventListener('click', () => {
-  if (!built) return;
-  for (let i = 0; i < vel.length; i++) vel[i] += (Math.random() - .5) * .16;
-  settle = 0;
-});
-const modeBtn = document.getElementById('p-mode');
-modeBtn.addEventListener('click', () => {
-  pMat.uniforms.uMono.value = 1 - pMat.uniforms.uMono.value;
-  modeBtn.textContent = pMat.uniforms.uMono.value ? 'Color' : 'Warm white';
-});
 
 /* ── Resize ── */
 function resize() {
@@ -1374,11 +1333,13 @@ function frame(now) {
     group.visible = visible;
     if (visible) {
       group.position.set((r.left + r.width / 2 - window.innerWidth / 2) * wpp, -(r.top + r.height / 2 - window.innerHeight / 2) * wpp, 0);
-      const s = r.height * wpp / SPAN;
+      const s = r.height * wpp;
       group.scale.setScalar(s);
-      pMat.uniforms.uSize.value = (r.height / SPAN / rows) * 1.32 * DPR;
+      pMat.uniforms.uSize.value = (r.height / rows) * 1.6 * DPR;
       pMat.uniforms.uScatter.value = reduce ? 0 : prog * prog * 2.2;
-      pMat.uniforms.uAlpha.value = reduce ? 1 - prog : 1;
+      // The canvas and fallback share the anchor's one-time CSS fade.
+      if (introOpacity < 1) introOpacity = Number(getComputedStyle(anchor).opacity);
+      pMat.uniforms.uAlpha.value = introOpacity * (reduce ? 1 - prog : 1);
 
       const idle = now - lastMove > 2500 || !pointerIn;
       const ty = reduce ? 0 : (pointerIn ? mx * .45 : 0) + (idle ? Math.sin(time * .55) * .16 : 0);
@@ -1388,7 +1349,7 @@ function frame(now) {
       group.updateMatrixWorld();
 
       let hx = 0, hy = 0, active = false;
-      if (pointerIn && prog < .3) {
+      if (pointerIn && prog < .3 && introOpacity === 1) {
         ndc.set((pointerX / window.innerWidth) * 2 - 1, -(pointerY / window.innerHeight) * 2 + 1);
         raycaster.setFromCamera(ndc, camera);
         nrm.set(0, 0, 1).applyQuaternion(group.quaternion);
