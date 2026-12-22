@@ -169,8 +169,7 @@
   .hero-visual::before { content: ''; position: absolute; inset: 8% 4% 18%; border-radius: 50%; background: radial-gradient(closest-side, rgba(167, 139, 250, .22), rgba(94, 234, 212, .08) 55%, transparent 75%); filter: blur(10px); z-index: -1; }
   /* Portrait anchor: the WebGL particle portrait is drawn exactly over this box */
   .portrait { width: min(430px, 36vw); aspect-ratio: 608 / 624; position: relative; touch-action: pan-y; }
-  .portrait-fallback { width: 100%; height: auto; filter: drop-shadow(0 20px 50px rgba(0, 0, 0, .5)); transition: opacity .6s; }
-  .gl-ready .portrait-fallback { opacity: 0; }
+  .portrait-fallback { width: 100%; height: auto; filter: drop-shadow(0 20px 50px rgba(0, 0, 0, .5)); }
 
   .scroll-cue { position: absolute; left: 50%; bottom: 1.6rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .45rem; font-family: var(--mono); font-size: .66rem; letter-spacing: 2px; color: var(--muted); text-decoration: none; }
   .scroll-cue i { width: 22px; height: 34px; border: 1.5px solid var(--line-2); border-radius: 12px; position: relative; }
@@ -1273,7 +1272,6 @@ const group = new THREE.Group();
 scene.add(group);
 let pGeo = null, pPoints = null;
 let home, pos, vel, count = 0, rows = 1, built = false, mobileBuild = null;
-let introOpacity = 0;
 
 const pMat = new THREE.ShaderMaterial({
   uniforms: { uSize: { value: 2 }, uScatter: { value: 0 }, uAlpha: { value: 0 }, uCamZ: { value: CAMZ } },
@@ -1413,25 +1411,28 @@ function frame(now) {
   if (built) {
     const r = anchor.getBoundingClientRect();
     const wpp = VIS_H / window.innerHeight;
-    const prog = THREE.MathUtils.clamp((80 - r.top) / (r.height * .9), 0, 1); // 0 in view → 1 scrolled past
-    const visible = r.bottom > -r.height * .2 && prog < .999;
+    const sy = window.scrollY || 0;
+    // Scatter progress: 0 at the top of the page → 1 once the portrait has scrolled past.
+    const prog = THREE.MathUtils.clamp(sy / Math.max(160, r.top + sy - 80 + r.height * .9), 0, 1);
+    // Real photo at the top; particles take over as soon as the page scrolls (and fade back at the top).
+    const fade = reduce ? 0 : THREE.MathUtils.clamp(sy / 50, 0, 1);
+    img.style.opacity = String(1 - fade);
+    const visible = fade > 0 && r.bottom > -r.height * .2 && prog < .999;
     group.visible = visible;
     if (visible) {
       group.position.set((r.left + r.width / 2 - window.innerWidth / 2) * wpp, -(r.top + r.height / 2 - window.innerHeight / 2) * wpp, 0);
       const s = r.height * wpp;
       group.scale.setScalar(s);
       pMat.uniforms.uSize.value = (r.height / rows) * 1.6 * DPR;
-      pMat.uniforms.uScatter.value = reduce ? 0 : prog * prog * 2.2;
-      // Quick cross-fade (~0.3s) from the static photo to the particles.
-      if (introOpacity < 1) introOpacity = Math.min(1, introOpacity + .06 * dt);
-      pMat.uniforms.uAlpha.value = introOpacity * (reduce ? 1 - prog : 1);
+      pMat.uniforms.uScatter.value = prog * prog * 2.2;
+      pMat.uniforms.uAlpha.value = fade;
 
       // Keep the portrait stable: no tilt or sway.
       group.rotation.set(0, 0, 0);
       group.updateMatrixWorld();
 
       let hx = 0, hy = 0, active = false;
-      if (pointerIn && prog < .3 && introOpacity === 1) {
+      if (pointerIn && prog < .3 && fade === 1) {
         ndc.set((pointerX / window.innerWidth) * 2 - 1, -(pointerY / window.innerHeight) * 2 + 1);
         raycaster.setFromCamera(ndc, camera);
         nrm.set(0, 0, 1).applyQuaternion(group.quaternion);
