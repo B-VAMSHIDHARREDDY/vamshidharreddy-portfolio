@@ -1345,11 +1345,12 @@ function buildPortrait() {
 
 /* ── Input ── */
 let pointerX = -1e4, pointerY = -1e4, pointerIn = false, lastMove = 0;
+let hoverFade = 0, lastInteract = -1e9; // particles shown while the photo is hovered / touched
 let mx = 0, my = 0; // normalized -1..1 for parallax
 function setPointer(x, y) {
   pointerX = x; pointerY = y; lastMove = performance.now();
   mx = (x / window.innerWidth - .5) * 2; my = (y / window.innerHeight - .5) * 2;
-  const r = anchor.getBoundingClientRect(), pad = 40;
+  const r = anchor.getBoundingClientRect(), pad = 8;
   pointerIn = x > r.left - pad && x < r.right + pad && y > r.top - pad && y < r.bottom + pad;
   settle = 0;
 }
@@ -1414,8 +1415,12 @@ function frame(now) {
     const sy = window.scrollY || 0;
     // Scatter progress: 0 at the top of the page → 1 once the portrait has scrolled past.
     const prog = THREE.MathUtils.clamp(sy / Math.max(160, r.top + sy - 80 + r.height * .9), 0, 1);
-    // Real photo at the top; particles take over as soon as the page scrolls (and fade back at the top).
-    const fade = reduce ? 0 : THREE.MathUtils.clamp(sy / 50, 0, 1);
+    // Real photo at rest. Particles take over almost instantly when the page scrolls,
+    // or while the cursor is over the photo / a finger touches it, then fade back to the photo.
+    const scrollFade = THREE.MathUtils.clamp(sy / 12, 0, 1);
+    if (pointerIn) { hoverFade = Math.min(1, hoverFade + .35 * dt); lastInteract = now; }
+    else if (now - lastInteract > 700 && settle >= 4) hoverFade = Math.max(0, hoverFade - .07 * dt);
+    const fade = reduce ? 0 : Math.max(scrollFade, hoverFade);
     img.style.opacity = String(1 - fade);
     const visible = fade > 0 && r.bottom > -r.height * .2 && prog < .999;
     group.visible = visible;
@@ -1432,7 +1437,7 @@ function frame(now) {
       group.updateMatrixWorld();
 
       let hx = 0, hy = 0, active = false;
-      if (pointerIn && prog < .3 && fade === 1) {
+      if (pointerIn && prog < .3 && fade > .3) {
         ndc.set((pointerX / window.innerWidth) * 2 - 1, -(pointerY / window.innerHeight) * 2 + 1);
         raycaster.setFromCamera(ndc, camera);
         nrm.set(0, 0, 1).applyQuaternion(group.quaternion);
