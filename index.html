@@ -41,6 +41,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="preload" as="image" href="img/vamshi-portrait.webp" type="image/webp">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -170,10 +171,6 @@
   .portrait { width: min(430px, 36vw); aspect-ratio: 608 / 624; position: relative; touch-action: pan-y; }
   .portrait-fallback { width: 100%; height: auto; filter: drop-shadow(0 20px 50px rgba(0, 0, 0, .5)); transition: opacity .6s; }
   .gl-ready .portrait-fallback { opacity: 0; }
-  @media (prefers-reduced-motion: no-preference) {
-    .portrait { animation: portrait-appear 1.2s ease-in-out 2s backwards; }
-    @keyframes portrait-appear { from { opacity: 0; } to { opacity: 1; } }
-  }
 
   .scroll-cue { position: absolute; left: 50%; bottom: 1.6rem; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .45rem; font-family: var(--mono); font-size: .66rem; letter-spacing: 2px; color: var(--muted); text-decoration: none; }
   .scroll-cue i { width: 22px; height: 34px; border: 1.5px solid var(--line-2); border-radius: 12px; position: relative; }
@@ -500,7 +497,7 @@
 
     <div class="hero-visual">
       <div class="portrait" id="portrait-anchor">
-        <img class="portrait-fallback" src="img/vamshi-portrait.webp" width="608" height="624" alt="Portrait of Vamshidhar Reddy Beecharla">
+        <img class="portrait-fallback" fetchpriority="high" src="img/vamshi-portrait.webp" width="608" height="624" alt="Portrait of Vamshidhar Reddy Beecharla">
       </div>
     </div>
   </div>
@@ -1337,15 +1334,12 @@ function frame(now) {
       group.scale.setScalar(s);
       pMat.uniforms.uSize.value = (r.height / rows) * 1.6 * DPR;
       pMat.uniforms.uScatter.value = reduce ? 0 : prog * prog * 2.2;
-      // The canvas and fallback share the anchor's one-time CSS fade.
-      if (introOpacity < 1) introOpacity = Number(getComputedStyle(anchor).opacity);
+      // Quick cross-fade (~0.3s) from the static photo to the particles.
+      if (introOpacity < 1) introOpacity = Math.min(1, introOpacity + .06 * dt);
       pMat.uniforms.uAlpha.value = introOpacity * (reduce ? 1 - prog : 1);
 
-      const idle = now - lastMove > 2500 || !pointerIn;
-      const ty = reduce ? 0 : (pointerIn ? mx * .45 : 0) + (idle ? Math.sin(time * .55) * .16 : 0);
-      const tx = reduce ? 0 : (pointerIn ? my * .22 : 0) + (idle ? Math.sin(time * .4) * .04 : 0);
-      group.rotation.y += (ty - group.rotation.y) * .06 * dt;
-      group.rotation.x += (tx - group.rotation.x) * .06 * dt;
+      // Keep the portrait stable: no tilt or sway.
+      group.rotation.set(0, 0, 0);
       group.updateMatrixWorld();
 
       let hx = 0, hy = 0, active = false;
