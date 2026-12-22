@@ -419,9 +419,97 @@
     .tilt { transform: none !important; }
     .eyebrow .dot, .scroll-cue i::after, .hero-role .caret { animation: none; }
   }
+
+  /* ─────────── INTRO (3s, once per tab) ─────────── */
+  .intro { display: none; }
+  html.intro-on { overflow: hidden; }
+  html.intro-on .intro {
+    position: fixed; inset: 0; z-index: 20000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.1rem;
+    padding: 2rem; text-align: center; cursor: pointer; perspective: 900px;
+    background: radial-gradient(ellipse 70% 60% at 50% 45%, #1e1438 0%, #0a0814 55%, #040308 100%);
+    transition: transform .6s cubic-bezier(.76, 0, .24, 1);
+    animation: introFailsafe 0s 4.5s forwards; /* never block the page if JS stalls */
+  }
+  html.intro-on .intro::before {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background-image: radial-gradient(rgba(255, 255, 255, .07) 1px, transparent 1px); background-size: 28px 28px;
+    -webkit-mask-image: radial-gradient(ellipse 55% 50% at 50% 50%, #000 10%, transparent 75%);
+    mask-image: radial-gradient(ellipse 55% 50% at 50% 50%, #000 10%, transparent 75%);
+  }
+  html.intro-out .intro { transform: translateY(-100%); }
+  @keyframes introFailsafe { to { visibility: hidden; pointer-events: none; } }
+  .intro-mark {
+    width: 76px; height: 76px; border-radius: 20px; display: grid; place-items: center; margin-bottom: .4rem;
+    background: var(--grad); color: #0a0814; font-family: var(--display); font-weight: 700; font-size: 1.7rem;
+    box-shadow: 0 20px 70px rgba(167, 139, 250, .45);
+    animation: introMark .9s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  @keyframes introMark { from { opacity: 0; transform: rotateY(-140deg) scale(.55); } to { opacity: 1; transform: none; } }
+  .intro-hi { font-family: var(--mono); font-size: .8rem; letter-spacing: 4px; text-transform: uppercase; color: var(--accent); opacity: 0; animation: introFade .6s .35s ease forwards; }
+  .intro-name { font-family: var(--display); font-weight: 700; font-size: clamp(2.3rem, 7.5vw, 4.8rem); letter-spacing: -2px; line-height: 1.02; transform-style: preserve-3d; }
+  .intro-name span { display: inline-block; opacity: 0; transform-origin: 50% 100%; animation: introLetter .7s cubic-bezier(.2, .8, .2, 1) forwards; animation-delay: calc(.5s + var(--i) * 45ms); }
+  .intro-name .sp { width: .26em; }
+  @keyframes introLetter { from { opacity: 0; transform: translateY(.45em) rotateX(-95deg); } to { opacity: 1; transform: none; } }
+  .intro-role { font-family: var(--mono); font-size: clamp(.78rem, 1.6vw, .95rem); color: var(--ink-2); text-wrap: balance; opacity: 0; animation: introFade .6s 1.35s ease forwards; }
+  .intro-role b { color: var(--accent-2); font-weight: 400; margin: 0 .4rem; }
+  @keyframes introFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .intro-bar { width: min(260px, 60vw); height: 2px; margin-top: .9rem; border-radius: 2px; overflow: hidden; background: rgba(255, 255, 255, .08); }
+  .intro-bar i { display: block; height: 100%; background: var(--grad); transform-origin: left; transform: scaleX(0); animation: introBar 2.3s .1s cubic-bezier(.6, 0, .2, 1) forwards; }
+  @keyframes introBar { to { transform: scaleX(1); } }
+  .intro-skip { position: absolute; right: 1.5rem; bottom: 1.5rem; font-family: var(--mono); font-size: .72rem; letter-spacing: 1.5px; color: var(--muted); background: transparent; border: 1px solid var(--line-2); border-radius: 999px; padding: .45rem .95rem; cursor: pointer; transition: color .2s, border-color .2s; }
+  .intro-skip:hover { color: var(--ink); border-color: var(--accent); }
 </style>
+<script>
+  // 3-second intro: once per tab, skipped for reduced-motion users
+  (function () {
+    try {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (sessionStorage.getItem('introSeen')) return;
+      sessionStorage.setItem('introSeen', '1');
+      document.documentElement.classList.add('intro-on');
+    } catch (e) {}
+  })();
+</script>
 </head>
 <body>
+<!-- ─────────── INTRO ─────────── -->
+<div class="intro" id="intro" role="presentation">
+  <div class="intro-mark" aria-hidden="true">VR</div>
+  <p class="intro-hi">Hi, I'm</p>
+  <div class="intro-name">Vamshidhar Reddy</div>
+  <p class="intro-role">Technical Analyst<b>·</b>Python Backend Developer</p>
+  <div class="intro-bar" aria-hidden="true"><i></i></div>
+  <button class="intro-skip" type="button">Skip intro →</button>
+</div>
+<script>
+(function () {
+  var root = document.documentElement, intro = document.getElementById('intro');
+  if (!root.classList.contains('intro-on')) { intro.remove(); return; }
+  var name = intro.querySelector('.intro-name'), text = name.textContent;
+  name.textContent = '';
+  name.setAttribute('aria-label', text);
+  text.split('').forEach(function (ch, i) {
+    var s = document.createElement('span');
+    s.setAttribute('aria-hidden', 'true');
+    s.style.setProperty('--i', i);
+    if (ch === ' ') { s.className = 'sp'; s.innerHTML = '&nbsp;'; } else { s.textContent = ch; }
+    name.appendChild(s);
+  });
+  var done = false;
+  function finish() {
+    if (done) return;
+    done = true;
+    root.classList.add('intro-out');
+    window.removeEventListener('keydown', onKey);
+    setTimeout(function () { root.classList.remove('intro-on', 'intro-out'); intro.remove(); }, 650);
+  }
+  function onKey(e) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); finish(); } }
+  intro.addEventListener('click', finish);
+  window.addEventListener('keydown', onKey);
+  setTimeout(finish, 2400); // curtain lifts at 2.4s and is gone by 3.0s
+})();
+</script>
 <a class="skip" href="#main">Skip to content</a>
 <canvas id="gl" aria-hidden="true"></canvas>
 
